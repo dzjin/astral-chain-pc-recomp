@@ -531,6 +531,36 @@ class ContainerTest(unittest.TestCase):
             self.entries(bytes(0x400))
 
 
+class HactoolLogTest(unittest.TestCase):
+    """The merge reads hactool's output: signature lines are not errors, hash and read failures are."""
+    # The shape of a merge log from a converted dump: all three RSA signatures fail, every hash level is good.
+    LOG = '\n'.join([
+        'Fixed-Key Index (GOOD):             0x0',
+        'Fixed-Key Signature (FAIL):         <hex removed>',
+        'NPDM Signature (FAIL):              <hex removed>',
+        'NPDM:',
+        '    ACID:',
+        '        Magic:                      ACID',
+        '        Signature Key (GOOD):       0',
+        '        Signature (FAIL):           <hex removed>',
+        '        Superblock Hash (GOOD):     <hex removed>',
+    ] + [f'        Level {i} (GOOD):' for i in range(6)] + ['Done!'])
+
+    def test_failed_signatures_are_not_errors(self):
+        checked = steps.extract.hactool_checked(self.LOG)
+        self.assertIsNone(steps.extract.HACTOOL_ERROR.search(checked))
+        self.assertIsNone(steps.extract.HACTOOL_HASH_FAIL.search(checked))
+
+    def test_failed_hash_levels_are_errors(self):
+        checked = steps.extract.hactool_checked(self.LOG.replace('Level 3 (GOOD)', 'Level 3 (FAIL)'))
+        self.assertIsNotNone(steps.extract.HACTOOL_HASH_FAIL.search(checked))
+        self.assertIsNotNone(steps.extract.HACTOOL_ERROR.search(checked))
+
+    def test_non_signature_failures_are_still_errors(self):
+        checked = steps.extract.hactool_checked(self.LOG.replace('Signature Key (GOOD)', 'Signature Key (FAIL)'))
+        self.assertIsNotNone(steps.extract.HACTOOL_ERROR.search(checked))
+
+
 class EventsTest(unittest.TestCase):
     def test_lines_are_json_and_the_log_is_english(self):
         with tempfile.TemporaryDirectory() as d:
